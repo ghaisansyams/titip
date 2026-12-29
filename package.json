@@ -1,0 +1,9 @@
+{
+  "name": "titip",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Chat ke diri sendiri lewat jaringan lokal: teks, screenshot, file.",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}

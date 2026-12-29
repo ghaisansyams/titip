@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Titip</title>
+<style>
+  :root{--bg:#eef1f4;--card:#fff;--ink:#1f2328;--mut:#5b6470;--line:#d6dbe1;--me:#d9f2e3;--acc:#0b6bcb;--red:#b42318;--ok:#1a7f37}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+  header{background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px}
+  header h1{font-size:18px;margin:0}
+  .status{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#aaa}
+  .dot.on{background:var(--ok)}
+  header .sp{flex:1}
+  header label{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px}
+  header input{font:inherit;font-size:14px;width:130px;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
+  #list{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .empty{margin:auto;text-align:center;color:var(--mut);max-width:360px}
+  .msg{max-width:min(760px,92%);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;align-self:flex-start;min-width:0}
+  .msg.me{align-self:flex-end;background:var(--me);border-color:#b7e1c6}
+  .meta{font-size:12px;color:var(--mut);margin-bottom:4px;display:flex;gap:8px}
+  .body{white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}
+  .body.clip{max-height:220px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+  .body a{color:var(--acc)}
+  .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .actions button,.actions a{font:600 13px system-ui,sans-serif;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:6px 12px;min-height:34px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+  .actions button:hover,.actions a:hover{background:#f3f5f7}
+  .actions .copy{background:var(--acc);border-color:var(--acc);color:#fff}
+  .actions .copy.done{background:var(--ok);border-color:var(--ok)}
+  .actions .del{color:var(--red)}
+  button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #7fb5ff;outline-offset:2px}
+  .thumb{display:block;max-width:100%;max-height:360px;border-radius:8px;margin-top:4px;border:1px solid var(--line)}
+  .fileinfo{font-size:14px}
+  form{background:var(--card);border-top:1px solid var(--line);padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end}
+  textarea{flex:1;font:inherit;resize:none;min-height:44px;max-height:40vh;padding:10px 12px;border:1px solid var(--line);border-radius:12px;min-width:0}
+  .btn{font:600 15px system-ui,sans-serif;border:0;border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+  .send{background:var(--acc);color:#fff}
+  .attach{background:#e6eaef;color:var(--ink)}
+  .drop{position:fixed;inset:0;background:rgba(11,107,203,.15);border:4px dashed var(--acc);display:none;place-items:center;font-size:22px;font-weight:700;color:var(--acc);z-index:5}
+  .drop.on{display:grid}
+  .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1f2328;color:#fff;padding:8px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:6}
+  .toast.on{opacity:1}
+  #gate{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:10;padding:20px}
+  #gate form{border:1px solid var(--line);border-radius:14px;flex-direction:column;align-items:stretch;padding:22px;width:min(360px,100%);gap:12px}
+  #gate h2{margin:0;font-size:20px}
+  #gate p{margin:0;color:var(--mut);font-size:14px}
+  #gate input{font:inherit;font-size:22px;letter-spacing:4px;text-align:center;padding:10px;border:1px solid var(--line);border-radius:10px}
+  #gate .err{color:var(--red);min-height:20px}
+  @media (max-width:560px){header label span{display:none}header input{width:100px}.msg{max-width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Titip</h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="stat">menghubungkan</span></div>
+  <div class="sp"></div>
+  <label for="device"><span>Perangkat ini</span><input id="device" autocomplete="off" aria-label="Nama perangkat ini"></label>
+</header>
+
+<main id="list" aria-live="polite"></main>
+
+<form id="composer" autocomplete="off">
+  <input type="file" id="file" multiple hidden>
+  <button type="button" class="btn attach" id="attach" aria-label="Lampirkan file">File</button>
+  <textarea id="text" rows="1" placeholder="Tulis atau tempel teks, screenshot (Ctrl+V), atau seret file ke sini" aria-label="Pesan"></textarea>
+  <button type="submit" class="btn send">Kirim</button>
+</form>
+
+<div class="drop" id="drop">Lepaskan untuk mengirim</div>
+<div class="toast" id="toast"></div>
+
+<div id="gate">
+  <form id="gateForm">
+    <h2>Masukkan PIN</h2>
+    <p>PIN tampil di terminal laptop yang menjalankan Titip.</p>
+    <input id="pin" inputmode="numeric" maxlength="12" aria-label="PIN" autocomplete="off">
+    <div class="err" id="gateErr"></div>
+    <button class="btn send" type="submit">Masuk</button>
+  </form>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+let PIN = store.get('titip-pin') || '';
+let es = null;
+const list = $('list');
+const msgs = new Map();
+
+function guessDevice() {
+  const ua = navigator.userAgent;
+  if (/Windows/i.test(ua)) return 'ThinkPad';
+  if (/iPhone|Android/i.test(ua)) return 'HP';
+  if (/Mac/i.test(ua)) return 'Mac';
+  return 'Perangkat';
+}
+const devInput = $('device');
+devInput.value = store.get('titip-device') || guessDevice();
+devInput.addEventListener('change', () => { devInput.value = devInput.value.trim() || guessDevice(); store.set('titip-device', devInput.value); render(); });
+
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800); }
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { 'x-pin': PIN, ...(opts.headers || {}) } });
+  if (res.status === 401) { showGate('PIN salah atau sudah berubah.'); throw new Error('pin'); }
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || 'gagal'); }
+  return res.json();
+}
+
+function showGate(err) {
+  $('gate').style.display = 'grid';
+  $('gateErr').textContent = err || '';
+  $('pin').value = '';
+  setTimeout(() => $('pin').focus(), 50);
+  if (es) { es.close(); es = null; }
+}
+
+$('gateForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  PIN = $('pin').value.trim();
+  try {
+    const r = await fetch('/api/check', { headers: { 'x-pin': PIN } });
+    if (!r.ok) throw new Error();
+    store.set('titip-pin', PIN);
+    $('gate').style.display = 'none';
+    start();
+  } catch { $('gateErr').textContent = 'PIN salah.'; }
+});
+
+function fmt(ts) {
+  const d = new Date(ts);
+  const today = new Date().toDateString() === d.toDateString();
+  return (today ? '' : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) + ' ') + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+}
+function size(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+
+function linkify(el, text) {
+  const re = /https?:\/\/[^\s<>"')]+/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) el.append(text.slice(last, m.index));
+    const a = document.createElement('a');
+    a.href = m[0]; a.textContent = m[0]; a.target = '_blank'; a.rel = 'noopener';
+    el.append(a);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) el.append(text.slice(last));
+}
+
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  return new Promise((resolve, reject) => {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '-1000px';
+    document.body.append(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy'); ta.remove();
+    ok ? resolve() : reject();
+  });
+}
+
+function bubble(m) {
+  const me = m.device === devInput.value;
+  const el = document.createElement('article');
+  el.className = 'msg' + (me ? ' me' : '');
+  el.dataset.id = m.id;
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.append(m.device + ' · ' + fmt(m.ts));
+  el.append(meta);
+  const acts = document.createElement('div');
+  acts.className = 'actions';
+
+  if (m.type === 'file') {
+    const url = `/files/${m.file.stored}?pin=${encodeURIComponent(PIN)}`;
+    if (m.file.mime.startsWith('image/')) {
+      const img = document.createElement('img');
+      img.className = 'thumb'; img.src = url; img.alt = m.file.name; img.loading = 'lazy';
+      el.append(img);
+    }
+    const info = document.createElement('div');
+    info.className = 'fileinfo';
+    info.textContent = m.file.name + ' (' + size(m.file.size) + ')';
+    el.append(info);
+    const open = document.createElement('a');
+    open.href = url; open.target = '_blank'; open.rel = 'noopener'; open.textContent = 'Buka';
+    const dl = document.createElement('a');
+    dl.href = url + '&download=1'; dl.textContent = 'Unduh';
+    acts.append(open, dl);
+  }
+  if (m.text) {
+    const body = document.createElement('div');
+    body.className = 'body';
+    linkify(body, m.text);
+    el.append(body);
+    const long = m.text.split('\n').length > 12 || m.text.length > 1200;
+    const copy = document.createElement('button');
+    copy.className = 'copy'; copy.type = 'button'; copy.textContent = long ? 'Salin semua' : 'Salin';
+    copy.addEventListener('click', async () => {
+      try { await copyText(m.text); copy.textContent = 'Tersalin'; copy.classList.add('done'); }
+      catch { toast('Gagal menyalin. Sorot teksnya lalu tekan Ctrl+C.'); }
+      setTimeout(() => { copy.textContent = long ? 'Salin semua' : 'Salin'; copy.classList.remove('done'); }, 1800);
+    });
+    acts.prepend(copy);
+    if (long) {
+      body.classList.add('clip');
+      const more = document.createElement('button');
+      more.type = 'button'; more.textContent = 'Lihat semua';
+      more.addEventListener('click', () => { const c = body.classList.toggle('clip'); more.textContent = c ? 'Lihat semua' : 'Ringkas'; });
+      acts.append(more);
+    }
+  }
+  const del = document.createElement('button');
+  del.className = 'del'; del.type = 'button'; del.textContent = 'Hapus';
+  del.addEventListener('click', async () => {
+    if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Yakin hapus?'; setTimeout(() => { del.dataset.armed = ''; del.textContent = 'Hapus'; }, 3000); return; }
+    try { await api('/api/messages/' + m.id, { method: 'DELETE' }); } catch (e) { if (e.message !== 'pin') toast('Gagal menghapus.'); }
+  });
+  acts.append(del);
+  el.append(acts);
+  return el;
+}
+
+function render() {
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  list.replaceChildren();
+  if (!msgs.size) {
+    const e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = 'Belum ada pesan. Kirim teks, screenshot, atau file dari laptop mana pun, lalu buka di laptop yang lain.';
+    list.append(e);
+    return;
+  }
+  [...msgs.values()].sort((a, b) => a.ts - b.ts).forEach((m) => list.append(bubble(m)));
+  if (atBottom || render.first) { list.scrollTop = list.scrollHeight; render.first = false; }
+}
+render.first = true;
+
+function setStatus(on) { $('dot').classList.toggle('on', on); $('stat').textContent = on ? 'tersambung' : 'terputus, mencoba lagi'; }
+
+async function load() {
+  const data = await api('/api/messages');
+  msgs.clear(); data.forEach((m) => msgs.set(m.id, m));
+  render();
+}
+
+let knownRev = -1, lastSeen = 0, esTimer = null;
+function connectEvents() {
+  if (es) { es.onopen = es.onerror = null; es.close(); }
+  es = new EventSource('/api/events?pin=' + encodeURIComponent(PIN));
+  es.onopen = () => { setStatus(true); lastSeen = Date.now(); sync(true); };
+  es.onerror = () => {
+    setStatus(false);
+    if (es && es.readyState === 2) { clearTimeout(esTimer); esTimer = setTimeout(connectEvents, 2000); }
+  };
+  es.addEventListener('ping', (e) => { lastSeen = Date.now(); setStatus(true); if (Number(e.data) !== knownRev) sync(); });
+  es.addEventListener('add', (e) => { lastSeen = Date.now(); const m = JSON.parse(e.data); msgs.set(m.id, m); if (knownRev >= 0) knownRev++; render(); list.scrollTop = list.scrollHeight; });
+  es.addEventListener('remove', (e) => { lastSeen = Date.now(); msgs.delete(JSON.parse(e.data).id); if (knownRev >= 0) knownRev++; render(); });
+}
+
+let syncing = false;
+async function sync(force) {
+  if (syncing) return;
+  syncing = true;
+  try {
+    const r = await api('/api/rev');
+    if (force || r.rev !== knownRev || r.n !== msgs.size) { await load(); }
+    knownRev = r.rev;
+    if (!es || es.readyState === 2) connectEvents();
+  } catch (e) { if (e.message !== 'pin') setStatus(false); }
+  finally { syncing = false; }
+}
+
+function start() {
+  connectEvents();
+  sync(true);
+  if (!start.timers) {
+    start.timers = true;
+    setInterval(() => { if (!document.hidden) sync(); }, 3000);
+    setInterval(() => { if (es && Date.now() - lastSeen > 40000) connectEvents(); }, 10000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+    addEventListener('focus', () => sync());
+    addEventListener('online', () => { connectEvents(); sync(true); });
+  }
+}
+
+const ta = $('text');
+function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, innerHeight * 0.4) + 'px'; }
+ta.addEventListener('input', grow);
+ta.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !/iPhone|Android/i.test(navigator.userAgent)) { e.preventDefault(); $('composer').requestSubmit(); }
+});
+
+$('composer').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = ta.value;
+  if (!text.trim()) return;
+  try {
+    await api('/api/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, device: devInput.value }) });
+    ta.value = ''; grow(); store.del('titip-draft');
+  } catch (err) { if (err.message !== 'pin') toast(err.message === 'too_large' ? 'Teks terlalu panjang.' : 'Gagal mengirim. Cek koneksi.'); }
+});
+ta.value = store.get('titip-draft') || ''; grow();
+ta.addEventListener('input', () => store.set('titip-draft', ta.value));
+
+async function upload(file) {
+  if (file.size > 25 * 1024 * 1024) { toast(file.name + ' lebih dari 25 MB.'); return; }
+  toast('Mengirim ' + file.name + '...');
+  try {
+    const q = new URLSearchParams({ name: file.name || 'screenshot.png', device: devInput.value });
+    await api('/api/upload?' + q, { method: 'POST', body: file });
+    toast('Terkirim');
+  } catch (err) { if (err.message !== 'pin') toast('Gagal mengirim ' + file.name); }
+}
+$('attach').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async () => { for (const f of $('file').files) await upload(f); $('file').value = ''; });
+
+document.addEventListener('paste', async (e) => {
+  const files = [...(e.clipboardData?.items || [])].filter((i) => i.kind === 'file').map((i) => i.getAsFile()).filter(Boolean);
+  if (!files.length) return;
+  e.preventDefault();
+  for (const f of files) {
+    const name = f.name && f.name !== 'image.png' ? f.name : 'screenshot-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '') + '.png';
+    await upload(new File([f], name, { type: f.type }));
+  }
+});
+
+let dragDepth = 0;
+addEventListener('dragenter', (e) => { if ([...e.dataTransfer.types].includes('Files')) { dragDepth++; $('drop').classList.add('on'); } });
+addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('drop').classList.remove('on'); });
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', async (e) => { e.preventDefault(); dragDepth = 0; $('drop').classList.remove('on'); for (const f of e.dataTransfer.files) await upload(f); });
+
+if (PIN) {
+  fetch('/api/check', { headers: { 'x-pin': PIN } }).then((r) => { if (r.ok) { $('gate').style.display = 'none'; start(); } else showGate(); }).catch(() => showGate('Server tidak bisa dihubungi.'));
+} else showGate();
+</script>
+</body>
+</html>
